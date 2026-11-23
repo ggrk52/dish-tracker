@@ -4,3 +4,5 @@ __pycache__/
 .DS_Store
 maintenance.flag
 *.bak.*
+target/
+rust/app/target/

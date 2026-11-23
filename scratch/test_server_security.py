@@ -398,6 +398,11 @@ def test_server(server_cmd, server_name):
                 f.write(data_backup)
 
 if __name__ == "__main__":
+    rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "release", "dish-tracker-server")
+    if not os.path.exists(rust_bin):
+        rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "debug", "dish-tracker-server")
+    if os.path.exists(rust_bin):
+        test_server([rust_bin], f"dish-tracker-server ({'Release' if 'release' in rust_bin else 'Debug'} Rust)")
     # Test Python server
     test_server([sys.executable, os.path.join(REPO_DIR, "server.py")], "server.py (Python)")
     # Test Node server

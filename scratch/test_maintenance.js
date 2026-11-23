@@ -6,7 +6,9 @@ const { spawn } = require('child_process');
 const flagFile = path.join(__dirname, '../maintenance.flag');
 if (fs.existsSync(flagFile)) fs.unlinkSync(flagFile);
 
-const serverProc = spawn('node', [path.join(__dirname, '../server.js')], {
+const serverCmd = process.env.SERVER_CMD || 'node ' + path.join(__dirname, '../server.js');
+const [cmd, ...args] = serverCmd.split(' ');
+const serverProc = spawn(cmd, args, {
   env: { ...process.env, PORT: '59123' },
   stdio: 'inherit'
 });

@@ -6,9 +6,10 @@ async function testLiveFeatures() {
   console.log('[TEST] Verifying live wash timer and ping actions in Node.js server...');
 
   const testPort = 59199;
-  const serverPath = path.join(__dirname, '..', 'server.js');
   const env = { ...process.env, PORT: testPort };
-  const srv = spawn('node', [serverPath], { env });
+  const serverCmd = process.env.SERVER_CMD || 'node ' + path.join(__dirname, '..', 'server.js');
+  const [cmd, ...args] = serverCmd.split(' ');
+  const srv = spawn(cmd, args, { env });
 
   await new Promise(r => setTimeout(r, 1200));
 

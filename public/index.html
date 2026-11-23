@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=9.7">
+  <link rel="stylesheet" href="style.css?v=9.8">
 </head>
 <body>
   <!-- Canvas for celebration confetti & bubbles -->
@@ -344,28 +344,28 @@
     <div class="modal-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>⚙️ Настройки и Сервер</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Настройки и сервер</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
       <!-- Quick Toggles for Mobile (Theme, Sound, Wake Lock) -->
       <div class="settings-quick-toggles-row">
         <button id="btn-quick-theme" class="quick-toggle-card" type="button" aria-label="Сменить тему">
-          <span class="quick-toggle-icon" id="quick-theme-icon">🌙</span>
+          <span class="quick-toggle-icon" id="quick-theme-icon"><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
           <div class="quick-toggle-text">
             <span class="quick-toggle-label">Оформление</span>
             <span class="quick-toggle-val" id="quick-theme-val">Тёмная</span>
           </div>
         </button>
         <button id="btn-quick-sound" class="quick-toggle-card" type="button" aria-label="Переключить звук">
-          <span class="quick-toggle-icon" id="quick-sound-icon">🔊</span>
+          <span class="quick-toggle-icon" id="quick-sound-icon"><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
           <div class="quick-toggle-text">
             <span class="quick-toggle-label">Звуки</span>
             <span class="quick-toggle-val" id="quick-sound-val">Включены</span>
           </div>
         </button>
         <button id="btn-wake" class="quick-toggle-card" type="button" aria-label="Удержание экрана">
-          <span class="quick-toggle-icon" id="quick-wake-icon">📱</span>
+          <span class="quick-toggle-icon" id="quick-wake-icon"><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
           <div class="quick-toggle-text">
             <span class="quick-toggle-label">Экран кухни</span>
             <span class="quick-toggle-val" id="quick-wake-val">Не гасить</span>
@@ -445,8 +445,8 @@
     <div class="modal-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>🔄 Поменяться дежурством</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></svg>Обмен дежурством</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <p class="modal-sub">Выберите, с кем поменяться текущей сменой:</p>
       <div class="swap-grid" id="swap-member-list">
@@ -462,8 +462,8 @@
     <div class="modal-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>⏩ Пропустить дежурство?</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>Пропуск дежурства</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
       <div class="confirm-skip-box">
@@ -504,8 +504,8 @@
     <div class="modal-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>📝 Отметить помывку с заметкой</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Заметка и фото помывки</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <div class="quick-tags-container">
         <button class="note-tag-btn" type="button" data-tag="Гора кастрюль и сковородок 🍳">Гора посуды 🍳</button>
@@ -546,8 +546,8 @@
     <div class="modal-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>📋 Порядок очереди</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>Порядок очереди</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <p class="modal-sub">Настройте очередность стрелочками:</p>
       <div class="reorder-rows-list" id="reorder-rows-container">
@@ -564,8 +564,8 @@
     <div class="modal-card guide-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>🚀 Как выложить в интернет (2 простых шага)</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Доступ через интернет</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <div class="guide-content">
         <div class="guide-step">
@@ -599,8 +599,8 @@
     <div class="modal-card login-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>🔐 Вход в Чистую Тарелку</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Вход в аккаунт</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <p class="modal-sub">
         Выберите свой профиль и введите пароль:
@@ -653,8 +653,8 @@
     <div class="modal-card">
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
-        <h3>👤 Мой аккаунт</h3>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <h3><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:text-bottom;"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>Мой профиль</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <div class="account-profile-box">
         <div class="account-avatar-large" id="acc-modal-avatar">👑</div>
@@ -680,13 +680,12 @@
       <div class="sheet-grab-bar"></div>
       <div class="modal-head">
         <div class="photo-lightbox-author">
-          <span class="photo-lightbox-icon">📸</span>
           <div class="photo-lightbox-meta-block">
-            <h3 id="photo-viewer-title">Фото чистоты ✨</h3>
+            <h3 id="photo-viewer-title">Подтверждение чистоты</h3>
             <span class="photo-lightbox-sub" id="photo-viewer-meta"></span>
           </div>
         </div>
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">&times;</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
       <div class="photo-lightbox-body">
@@ -698,6 +697,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=9.7"></script>
+  <script src="app.js?v=9.8"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dish-duty-v18';
+const CACHE_NAME = 'dish-duty-v19';
 const ASSETS = [
   './',
   './index.html',

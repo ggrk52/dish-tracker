@@ -34,10 +34,12 @@ def make_test_photo(size_kb=45):
     b64_str = base64.b64encode(raw_data).decode('ascii')
     return f"data:image/webp;base64,{b64_str}"
 
-def run_tests():
+def run_tests(server_cmd=None, server_name="server.py (Python)"):
+    if server_cmd is None:
+        server_cmd = [sys.executable, os.path.join(REPO_DIR, "server.py")]
     port = find_free_port()
     base_url = f"http://127.0.0.1:{port}"
-    print(f"[TEST] Starting test server on {base_url}...")
+    print(f"\n[TEST] Starting {server_name} on {base_url}...")
 
     # Backup data.json if exists
     data_backup = None
@@ -49,7 +51,7 @@ def run_tests():
     env["PORT"] = str(port)
 
     server_proc = subprocess.Popen(
-        [sys.executable, os.path.join(REPO_DIR, "server.py")],
+        server_cmd,
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE
@@ -195,4 +197,9 @@ def run_tests():
             print("[TEST] Restored original data.json.")
 
 if __name__ == "__main__":
-    run_tests()
+    rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "release", "dish-tracker-server")
+    if not os.path.exists(rust_bin):
+        rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "debug", "dish-tracker-server")
+    if os.path.exists(rust_bin):
+        run_tests([rust_bin], f"dish-tracker-server ({'Release' if 'release' in rust_bin else 'Debug'} Rust)")
+    run_tests([sys.executable, os.path.join(REPO_DIR, "server.py")], "server.py (Python)")

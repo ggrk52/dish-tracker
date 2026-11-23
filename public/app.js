@@ -838,12 +838,15 @@ class GestureController {
           const dx = this.currentX - this.startX;
           const dy = this.currentY - this.startY;
 
-          // 1. Bottom Sheet dragging
+          // 1. Bottom Sheet dragging with Apple rubber-banding
           if (this.isSheetDrag && this.activeSheet) {
             if (dy > 0) {
               this.activeSheet.style.transform = `translateY(${dy}px)`;
-              this.activeSheet.style.transition = 'none';
+            } else {
+              // Upward rubber-banding resistance
+              this.activeSheet.style.transform = `translateY(${dy * 0.22}px)`;
             }
+            this.activeSheet.style.transition = 'none';
             return;
           }
 
@@ -883,22 +886,22 @@ class GestureController {
         this.isSheetDrag = false;
         this.activeSheet = null;
 
-        if (dy > 110) {
-          sheet.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
+        if (dy > 90) {
+          sheet.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1)';
           sheet.style.transform = 'translateY(100%)';
           if (window.soundFx) soundFx.playHaptic('light');
           setTimeout(() => {
             closeAllModals();
             sheet.style.transform = '';
             sheet.style.transition = '';
-          }, 200);
+          }, 220);
         } else {
-          sheet.style.transition = 'transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1)';
+          sheet.style.transition = 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)';
           sheet.style.transform = 'translateY(0)';
           setTimeout(() => {
             sheet.style.transform = '';
             sheet.style.transition = '';
-          }, 280);
+          }, 300);
         }
         return;
       }
@@ -3339,20 +3342,20 @@ async function toggleWakeLock() {
       wakeLockSentinel = null;
       if (btn) btn.classList.remove('active');
       if (val) val.textContent = 'Не гасить';
-      if (icon) icon.textContent = '📱';
+      if (icon) icon.innerHTML = `<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`;
       soundFx.playClick();
-      showToast('Удержание экрана выключено', '📱');
+      showToast('Удержание экрана выключено', 'ℹ️');
     } else {
       wakeLockSentinel = await navigator.wakeLock.request('screen');
       if (btn) btn.classList.add('active');
-      if (val) val.textContent = 'Включён 🟢';
-      if (icon) icon.textContent = '🔆';
+      if (val) val.textContent = 'Включён';
+      if (icon) icon.innerHTML = `<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
       soundFx.playPop();
-      showToast('Экран кухни: удержание включено ✨', '🔆');
+      showToast('Экран кухни: удержание включено', '⚡');
       wakeLockSentinel.addEventListener('release', () => {
         if (btn) btn.classList.remove('active');
         if (val) val.textContent = 'Не гасить';
-        if (icon) icon.textContent = '📱';
+        if (icon) icon.innerHTML = `<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`;
         wakeLockSentinel = null;
       });
     }
@@ -3379,7 +3382,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const quickThemeIcon = document.getElementById('quick-theme-icon');
     const quickThemeVal = document.getElementById('quick-theme-val');
     if (quickThemeIcon) {
-      quickThemeIcon.textContent = (theme === 'dark') ? '🌙' : '☀️';
+      quickThemeIcon.innerHTML = (theme === 'dark')
+        ? `<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`
+        : `<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
     }
     if (quickThemeVal) {
       quickThemeVal.textContent = (theme === 'dark') ? 'Тёмная' : 'Светлая';
@@ -3401,7 +3406,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const quickSoundIcon = document.getElementById('quick-sound-icon');
     const quickSoundVal = document.getElementById('quick-sound-val');
     if (quickSoundIcon) {
-      quickSoundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+      quickSoundIcon.innerHTML = soundEnabled
+        ? `<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+        : `<svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`;
     }
     if (quickSoundVal) {
       quickSoundVal.textContent = soundEnabled ? 'Включены' : 'Выключены';
