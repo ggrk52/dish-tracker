@@ -1,72 +1,338 @@
 {
-  "members": {
-    "mama": {
-      "id": "mama",
-      "name": "Мама",
-      "role": "Мама",
-      "avatar": "👩",
-      "color": "#ec4899",
-      "title": "Хранительница очага"
-    },
-    "papa": {
-      "id": "papa",
-      "name": "Папа",
-      "role": "Папа",
-      "avatar": "👨",
-      "color": "#0284c7",
-      "title": "Гроза сковородок"
-    },
-    "serezha": {
-      "id": "serezha",
-      "name": "Серёжа",
-      "role": "Сын",
-      "avatar": "👦",
-      "color": "#10b981",
-      "title": "Мастер мыльной пены"
-    },
-    "vasya": {
-      "id": "vasya",
-      "name": "Вася",
-      "role": "Сын",
-      "avatar": "🧒",
-      "color": "#f59e0b",
-      "title": "Повелитель тарелок"
-    }
-  },
+  "activePing": null,
+  "activeWash": null,
   "baseQueue": [
     "serezha",
     "mama",
     "vasya",
     "papa"
   ],
+  "currentQueueIndex": 2,
+  "debts": [],
+  "dutyStartedAt": 1795338049794,
+  "history": [
+    {
+      "durationMs": 48741784,
+      "id": 1795338049875,
+      "memberId": "mama",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1795338049875
+    },
+    {
+      "durationMs": 178582795,
+      "id": 1795289307970,
+      "memberId": "serezha",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1795289307970
+    },
+    {
+      "durationMs": 2441518,
+      "id": 1795110725325,
+      "memberId": "papa",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1795110725325
+    },
+    {
+      "durationMs": 163933039,
+      "id": 1795108282531,
+      "memberId": "vasya",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1795108282531
+    },
+    {
+      "durationMs": 90653566,
+      "id": 1794944348392,
+      "memberId": "serezha",
+      "note": "Отработка долга: возврат смены за Мама 🤝✨",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794944348392
+    },
+    {
+      "durationMs": 168911804,
+      "id": 1794853693767,
+      "memberId": "serezha",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794853693767
+    },
+    {
+      "durationMs": 6669311,
+      "id": 1794684782153,
+      "memberId": "papa",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794684782153
+    },
+    {
+      "durationMs": 160555114,
+      "id": 1794678111821,
+      "memberId": "vasya",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794678111821
+    },
+    {
+      "durationMs": 34737431,
+      "id": 1794517556154,
+      "memberId": "mama",
+      "note": "Выручка смены: помыто за Серёжа (долг начислен) 🛡️🧼",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794517556154
+    },
+    {
+      "durationMs": 1914401,
+      "id": 1794419388611,
+      "memberId": "papa",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794419388611
+    },
+    {
+      "durationMs": 171987774,
+      "id": 1794417473734,
+      "memberId": "vasya",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794417473734
+    },
+    {
+      "durationMs": 705414,
+      "id": 1794245485712,
+      "memberId": "serezha",
+      "note": "Отработка долга: возврат смены за Мама 🤝✨",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794245485712
+    },
+    {
+      "durationMs": 254213113,
+      "id": 1794244780298,
+      "memberId": "serezha",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1794244780298
+    },
+    {
+      "durationMs": 4067829,
+      "id": 1793990567734,
+      "memberId": "papa",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793990567734
+    },
+    {
+      "durationMs": 172677987,
+      "id": 1793986498087,
+      "memberId": "vasya",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793986498087
+    },
+    {
+      "durationMs": 0,
+      "id": 1793813820100,
+      "isCovering": false,
+      "isDebtWorkoff": true,
+      "memberId": "serezha",
+      "note": "Отработка долга: возврат смены за Маму 🤝✨ (остался 1 долг)",
+      "paidDebtTo": "mama",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793813820100
+    },
+    {
+      "durationMs": 3918512,
+      "id": 1793735319238,
+      "memberId": "mama",
+      "note": "Выручка смены: помыто за Серёжа (долг начислен) 🛡️🧼",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793735319238
+    },
+    {
+      "durationMs": 1663546,
+      "id": 1793641711357,
+      "memberId": "papa",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793641711357
+    },
+    {
+      "durationMs": 251269337,
+      "id": 1793640046280,
+      "memberId": "vasya",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793640046280
+    },
+    {
+      "durationMs": 15568693,
+      "id": 1793388776034,
+      "memberId": "mama",
+      "note": "Выручка смены: помыто за Серёжа (долг начислен) 🛡️🧼",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793388776034
+    },
+    {
+      "durationMs": 0,
+      "id": 1793298266228,
+      "memberId": "papa",
+      "note": "",
+      "photo": null,
+      "reactions": {
+        "clap": 0,
+        "love": 0,
+        "star": 0
+      },
+      "timestamp": 1793298266228
+    }
+  ],
+  "members": {
+    "mama": {
+      "avatar": "👩",
+      "color": "#ec4899",
+      "id": "mama",
+      "name": "Мама",
+      "role": "Мама",
+      "title": "Хранительница очага"
+    },
+    "papa": {
+      "avatar": "👨",
+      "color": "#0284c7",
+      "id": "papa",
+      "name": "Папа",
+      "role": "Папа",
+      "title": "Гроза сковородок"
+    },
+    "serezha": {
+      "avatar": "👦",
+      "color": "#10b981",
+      "id": "serezha",
+      "name": "Серёжа",
+      "role": "Сын",
+      "title": "Мастер мыльной пены"
+    },
+    "vasya": {
+      "avatar": "🧒",
+      "color": "#f59e0b",
+      "id": "vasya",
+      "name": "Вася",
+      "role": "Сын",
+      "title": "Повелитель тарелок"
+    }
+  },
+  "pendingTakeover": null,
   "queue": [
     "serezha",
     "mama",
     "vasya",
     "papa"
   ],
-  "currentQueueIndex": 1,
-  "dutyStartedAt": 1793813683000,
   "stats": {
-    "mama": 0,
-    "papa": 0,
-    "serezha": 0,
-    "vasya": 0
-  },
-  "history": [],
-  "debts": [
-    {
-      "id": 1793813680000,
-      "fromMemberId": "serezha",
-      "toMemberId": "mama",
-      "createdAt": 1793813680000
-    },
-    {
-      "id": 1793813681000,
-      "fromMemberId": "serezha",
-      "toMemberId": "mama",
-      "createdAt": 1793813681000
-    }
-  ],
-  "pendingTakeover": null
+    "mama": 4,
+    "papa": 6,
+    "serezha": 6,
+    "vasya": 5
+  }
 }
