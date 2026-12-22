@@ -690,10 +690,14 @@ class DishDutyHandler(SimpleHTTPRequestHandler):
                         if curr_q:
                             is_end_of_cycle = (curr_idx >= len(curr_q) - 1)
                             if is_end_of_cycle:
+                                completed_member = curr_q[curr_idx]
                                 base_q = CURRENT_STATE.get("baseQueue")
                                 if isinstance(base_q, list) and len(base_q) == len(curr_q):
                                     CURRENT_STATE["queue"] = list(base_q)
-                                CURRENT_STATE["currentQueueIndex"] = 0
+                                    base_pos = base_q.index(completed_member) if completed_member in base_q else -1
+                                    CURRENT_STATE["currentQueueIndex"] = (base_pos + 1) % len(base_q) if base_pos >= 0 else 0
+                                else:
+                                    CURRENT_STATE["currentQueueIndex"] = 0
                             else:
                                 CURRENT_STATE["currentQueueIndex"] = (curr_idx + 1) % len(curr_q)
                         CURRENT_STATE["dutyStartedAt"] = now_ts

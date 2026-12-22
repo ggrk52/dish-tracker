@@ -488,10 +488,15 @@ const server = http.createServer((req, res) => {
           if (currQ.length > 0) {
             const isEndOfCycle = (currIdx >= currQ.length - 1);
             if (isEndOfCycle) {
-              if (Array.isArray(currState.baseQueue) && currState.baseQueue.length === currQ.length) {
-                currState.queue = [...currState.baseQueue];
+              const completedMember = currQ[currIdx];
+              const baseQ = currState.baseQueue;
+              if (Array.isArray(baseQ) && baseQ.length === currQ.length) {
+                currState.queue = [...baseQ];
+                const basePos = baseQ.indexOf(completedMember);
+                currState.currentQueueIndex = basePos >= 0 ? (basePos + 1) % baseQ.length : 0;
+              } else {
+                currState.currentQueueIndex = 0;
               }
-              currState.currentQueueIndex = 0;
             } else {
               currState.currentQueueIndex = (currIdx + 1) % currQ.length;
             }

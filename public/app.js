@@ -1034,7 +1034,7 @@ function applyServerState(serverState) {
   const wasInitial = !isInitialSyncDone;
   isInitialSyncDone = true;
 
-  if (sHash !== lHash || wasInitial) {
+  if (sHash !== lHash || wasInitial || JSON.stringify(serverState.queue) !== JSON.stringify(state.queue) || JSON.stringify(serverState.stats) !== JSON.stringify(state.stats)) {
     const prevWasher = getCurrentDutyMember() ? getCurrentDutyMember().name : null;
     const baseQueue = (Array.isArray(serverState.baseQueue) && serverState.baseQueue.length > 0)
       ? serverState.baseQueue
@@ -1395,11 +1395,16 @@ function handleWashDone(note = '', photo = null) {
   // 5. Move queue to next person (since scheduled shift was fulfilled)
   const isEndOfCycle = (state.currentQueueIndex >= state.queue.length - 1);
   if (isEndOfCycle) {
-    // Cycle completed! Reset to canonical baseQueue for the new cycle
-    if (Array.isArray(state.baseQueue) && state.baseQueue.length === state.queue.length) {
+    // Remember who actually closed the circle before restoring baseQueue
+    const completedMember = state.queue[state.currentQueueIndex];
+    const hasValidBaseQueue = Array.isArray(state.baseQueue) && state.baseQueue.length === state.queue.length;
+    if (hasValidBaseQueue) {
       state.queue = [...state.baseQueue];
+      const basePos = state.baseQueue.indexOf(completedMember);
+      state.currentQueueIndex = basePos >= 0 ? (basePos + 1) % state.baseQueue.length : 0;
+    } else {
+      state.currentQueueIndex = 0;
     }
-    state.currentQueueIndex = 0;
   } else {
     state.currentQueueIndex = state.currentQueueIndex + 1;
   }
@@ -1968,9 +1973,9 @@ function renderQueueTrack() {
 
     let label = 'В очереди';
     if (isActive) {
-      label = 'Сейчас 🧼';
+      label = 'Сейчас';
     } else if (isNext) {
-      label = 'Следующий 🔔';
+      label = 'Далее';
     } else {
       const turnsAway = (idx - state.currentQueueIndex + state.queue.length) % state.queue.length;
       label = `Через ${turnsAway} ${pluralize(turnsAway, 'смену', 'смены', 'смен')}`;
@@ -2026,7 +2031,7 @@ function renderActivityGlance() {
   if (!state.history || state.history.length === 0) {
     if (lastRenderedGlanceHash === 'empty' && glanceBox.children.length > 0) return;
     lastRenderedGlanceHash = 'empty';
-    glanceBox.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:10px; font-size:0.85rem;">Пока нет записей. Нажмите «Я помыл посуду»!</div>`;
+    glanceBox.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:10px; font-size:0.85rem;">Здесь появятся первые помывки.</div>`;
     return;
   }
 
@@ -2760,6 +2765,7 @@ function renderAuthStatus() {
   const user = getCurrentUser();
   const admin = isAdmin();
 
+  document.querySelectorAll('[data-restore]').forEach(el => el.classList.toggle('hidden', !admin));
   // 1. Top nav account pill button
   const accBtn = document.getElementById('btn-account-badge');
   const accAvatar = document.getElementById('account-badge-avatar');
@@ -2847,15 +2853,15 @@ function renderProfileUI() {
     } else if (user.username === currentDuty.id) {
       banner.className = 'duty-status-banner is-my-turn';
       bannerIcon.textContent = '✨';
-      bannerTitle.textContent = `${user.name}, сейчас ваша очередь дежурить! 🧼`;
-      bannerSub.textContent = 'Помойте посуду и нажмите «Я помыл(а) посуду!» ниже';
-      if (bannerBtn) bannerBtn.textContent = 'Мой профиль 👤';
+      bannerTitle.textContent = `${user.name || currentDuty.name}, ваша очередь`;
+      bannerSub.textContent = 'Когда закончите, нажмите «Посуда помыта»';
+      if (bannerBtn) bannerBtn.textContent = 'Профиль';
     } else if (isAdm) {
       banner.className = 'duty-status-banner is-my-turn';
       bannerIcon.textContent = '👑';
-      bannerTitle.textContent = `Администратор Серёжа (дежурит: ${currentDuty.name} ${currentDuty.avatar})`;
-      bannerSub.textContent = 'Вы можете отметить помывку за дежурного или настроить очередь';
-      if (bannerBtn) bannerBtn.textContent = 'Мой профиль 👤';
+      bannerTitle.textContent = `Режим администратора`;
+      bannerSub.textContent = 'Можно менять очередь и отменять действия в истории.';
+      if (bannerBtn) bannerBtn.textContent = 'Профиль';
     } else {
       banner.className = 'duty-status-banner is-not-my-turn';
       bannerIcon.textContent = '⏳';
@@ -2874,7 +2880,7 @@ function renderProfileUI() {
       } else {
         bannerSub.textContent = `Ваш черёд наступит позже (${user.name}). На этом телефоне доступен просмотр`;
       }
-      if (bannerBtn) bannerBtn.textContent = 'Мой профиль 👤';
+      if (bannerBtn) bannerBtn.textContent = 'Профиль';
     }
   }
 
@@ -3623,7 +3629,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnUndo = document.getElementById('btn-undo');
   if (btnUndo) {
     btnUndo.addEventListener('click', () => {
-      handleUndo();
+      if (isAdmin() && !settings.firebaseUrl && !location.search.includes('demo=1')) {
+        document.querySelector('#tab-history [data-restore]').click();
+      } else {
+        handleUndo();
+      }
     });
   }
 
@@ -4064,4 +4074,65 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
   }
+});
+
+// Only the authenticated server chooses the snapshot. The browser sends a revision.
+document.addEventListener('DOMContentLoaded', () => {
+  const confirm = document.getElementById('restore-confirm');
+  const detail = document.getElementById('restore-detail');
+  const change = document.getElementById('restore-change');
+  if (!confirm) return;
+  let revision, busy = false;
+  const labels = {skip:'Пропуск смены', swap:'Обмен сменами', reorder:'Порядок очереди',
+    wash:'Помывка', wash_done:'Помывка', reset:'Сброс данных', undo:'Быстрая отмена',
+    start_wash:'Запуск таймера', cancel_wash:'Остановка таймера'};
+  async function restore(commit) {
+    if (busy || !isAdmin() || (commit && !revision)) return;
+    busy = true;
+    confirm.classList.add('hidden');
+    change.textContent = '';
+    detail.textContent = commit ? 'Восстанавливаем очередь…' : 'Проверяем историю…';
+    if (!commit) {
+      closeAllModals();
+      openModal('modal-restore');
+    }
+    try {
+      const session = getAuthSession();
+      const url = new URL(getCloudApiUrl('/api/state'), location.href);
+      if (url.pathname !== '/api/state') throw Error();
+      const res = await fetch(url.origin + '/api/admin/undo', {
+        method:'POST', cache:'no-store', redirect:'error',
+        headers:{'Content-Type':'application/json','X-Auth-User':encodeURIComponent(session.user.username),
+          'X-Auth-Token':encodeURIComponent(session.token)},
+        body: JSON.stringify(commit ? {_action:'admin_restore', version:revision} : {_action:'admin_preview'})
+      });
+      if (res.status === 409) {
+        detail.textContent = commit ? 'Очередь уже изменилась. Откройте отмену заново.' :
+          'Пока нечего отменять. Здесь появятся новые изменения очереди и таймера.';
+        return;
+      }
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (!commit && data.version) {
+        revision = data.version;
+        const name = id => state.members[id]?.name || id;
+        const date = new Date(data.at).toLocaleString('ru-RU',{day:'numeric', month:'short',hour:'2-digit',minute:'2-digit'});
+        detail.textContent = (labels[data.action] || 'Изменение статуса') + ' · ' + date;
+        change.textContent = data.from === data.to ? 'Дежурный останется прежним · ' + name(data.to) :
+          name(data.from) + ' → ' + name(data.to);
+        confirm.classList.remove('hidden');
+      } else if (commit && data.success) {
+        undoAction = null;
+        hideUndoToast();
+        closeAllModals();
+        isInitialSyncDone = false;
+        await fetchStateOnce(true);
+        showToast('Действие отменено', '✓', 3200);
+      } else throw Error();
+    } catch {
+      detail.textContent = 'Не удалось проверить статус. Проверьте соединение и вход в аккаунт.';
+    } finally { busy = false; }
+  }
+  document.querySelectorAll('[data-restore]').forEach(el => el.addEventListener('click', () => restore(false)));
+  confirm.addEventListener('click', () => restore(true));
 });

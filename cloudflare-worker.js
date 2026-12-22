@@ -176,7 +176,20 @@ function mutateState(parsed, auth, existingState) {
     if (currState.history.length > 200) currState.history.pop();
 
     if (currQ.length > 0) {
-      currState.currentQueueIndex = (currIdx + 1) % currQ.length;
+      const isEndOfCycle = (currIdx >= currQ.length - 1);
+      if (isEndOfCycle) {
+        const completedMember = currQ[currIdx];
+        const baseQ = currState.baseQueue;
+        if (Array.isArray(baseQ) && baseQ.length === currQ.length) {
+          currState.queue = [...baseQ];
+          const basePos = baseQ.indexOf(completedMember);
+          currState.currentQueueIndex = basePos >= 0 ? (basePos + 1) % baseQ.length : 0;
+        } else {
+          currState.currentQueueIndex = 0;
+        }
+      } else {
+        currState.currentQueueIndex = (currIdx + 1) % currQ.length;
+      }
     }
     currState.dutyStartedAt = nowTs;
     return { ok: true, state: currState };
@@ -221,6 +234,9 @@ function mutateState(parsed, auth, existingState) {
     if (action === 'swap') {
       const clientQ = parsed && parsed.queue;
       if (Array.isArray(clientQ) && [...clientQ].sort().join(',') === [...currQ].sort().join(',')) {
+        if (!Array.isArray(currState.baseQueue) || currState.baseQueue.length !== clientQ.length) {
+          currState.baseQueue = [...currQ];
+        }
         currState.queue = [...clientQ];
         currState.dutyStartedAt = Date.now();
         return { ok: true, state: currState };

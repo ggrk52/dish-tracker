@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=9.8">
+  <link rel="stylesheet" href="style.css?v=10.1">
 </head>
 <body>
   <!-- Canvas for celebration confetti & bubbles -->
@@ -236,6 +236,7 @@
       <!-- TAB 2: HISTORY / ИСТОРИЯ                   -->
       <!-- ========================================== -->
       <section id="tab-history" class="tab-view">
+        <button type="button" class="restore-entry hidden" data-restore><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6M12 8v5l3 2"/></svg>Отменить последнее действие<span aria-hidden="true">›</span></button>
         <div class="content-card">
           <div class="card-header">
             <div>
@@ -340,6 +341,19 @@
   <!-- ========================================== -->
   <!-- MODAL: SETTINGS & BACKUP (Бутерброд / Меню) -->
   <!-- ========================================== -->
+  <div id="modal-restore" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restore-heading">
+    <div class="modal-card">
+      <div class="sheet-grab-bar"></div>
+      <div class="modal-head">
+        <h3 id="restore-heading">Отмена действия</h3>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()">✕</button>
+      </div>
+      <p class="card-subtitle" id="restore-detail" role="status"></p>
+      <strong id="restore-change"></strong>
+      <button type="button" class="primary-btn-block hidden" id="restore-confirm">Подтвердить отмену</button>
+      <button type="button" class="pill-btn" onclick="closeAllModals()">Оставить как есть</button>
+    </div>
+  </div>
   <div id="modal-settings" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="sheet-grab-bar"></div>
@@ -348,6 +362,7 @@
         <button type="button" class="modal-close-btn" aria-label="Закрыть" onclick="closeAllModals()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
+      <button type="button" class="restore-entry hidden" data-restore><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6M12 8v5l3 2"/></svg>Отменить последнее действие<span aria-hidden="true">›</span></button>
       <!-- Quick Toggles for Mobile (Theme, Sound, Wake Lock) -->
       <div class="settings-quick-toggles-row">
         <button id="btn-quick-theme" class="quick-toggle-card" type="button" aria-label="Сменить тему">
@@ -697,6 +712,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=9.8"></script>
+  <script src="app.js?v=10.1"></script>
 </body>
 </html>
