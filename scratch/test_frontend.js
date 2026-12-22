@@ -61,43 +61,87 @@ assert(appJs.includes("method: 'PUT'"), 'Firebase PUT method missing');
     async put(k, v) { this.data[k] = v; }
   };
   const env = { DISH_KV: mockKV };
+  const passwords = { serezha: '5252', mama: '1111', papa: '2222', vasya: '3333' };
+
+  async function login(username) {
+    const res = await worker.fetch(new Request('http://localhost/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password: passwords[username] })
+    }), env);
+    assert.strictEqual(res.status, 200, `Worker login failed for ${username}`);
+    const body = await res.json();
+    assert.ok(body.token, `Worker token missing for ${username}`);
+    return body.token;
+  }
+
+  function authHeaders(user, token) {
+    return {
+      'Content-Type': 'application/json',
+      'X-Auth-User': encodeURIComponent(user),
+      'X-Auth-Token': encodeURIComponent(token)
+    };
+  }
+
+  const tokens = {
+    serezha: await login('serezha'),
+    mama: await login('mama'),
+    papa: await login('papa')
+  };
+
+  // Legacy password-only auth header must not authenticate.
+  const legacyPasswordReq = new Request('http://localhost/api/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Auth-User': 'mama', 'X-Auth-Password': '1111' },
+    body: JSON.stringify({ _action: 'ping' })
+  });
+  const resLegacy = await worker.fetch(legacyPasswordReq, env);
+  assert.strictEqual(resLegacy.status, 401, 'Worker X-Auth-Password must return 401');
 
   // Unauthenticated
   const unauthReq = new Request('http://localhost/api/state', { method: 'POST', body: '{}' });
   const res1 = await worker.fetch(unauthReq, env);
   assert.strictEqual(res1.status, 401, 'Worker unauth POST must return 401');
 
-  // Duty wash
+  // Duty wash (default queue: serezha is current duty)
   const dutyWash = new Request('http://localhost/api/state', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Auth-User': 'mama', 'X-Auth-Password': '1111' },
+    headers: authHeaders('serezha', tokens.serezha),
     body: JSON.stringify({ _action: 'wash', history: [{ id: 100, note: 'Clean!' }] })
   });
   const res2 = await worker.fetch(dutyWash, env);
   assert.strictEqual(res2.status, 200, 'Worker duty wash must return 200');
 
-  // Non-duty wash
+  // Non-duty wash (papa is a member but not on duty)
   const nonDutyWash = new Request('http://localhost/api/state', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Auth-User': 'mama', 'X-Auth-Password': '1111' },
+    headers: authHeaders('papa', tokens.papa),
     body: JSON.stringify({ _action: 'wash', history: [{ id: 101, note: 'Again!' }] })
   });
   const res3 = await worker.fetch(nonDutyWash, env);
   assert.strictEqual(res3.status, 403, 'Worker non-duty wash must return 403');
 
-  // Non-washer undo
+  // Non-washer undo (mama did not perform the wash and is not admin)
   const nonWasherUndo = new Request('http://localhost/api/state', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Auth-User': 'papa', 'X-Auth-Password': '2222' },
+    headers: authHeaders('mama', tokens.mama),
     body: JSON.stringify({ _action: 'undo' })
   });
   const res4 = await worker.fetch(nonWasherUndo, env);
   assert.strictEqual(res4.status, 403, 'Worker non-washer undo must return 403');
 
-  // Verify KV sanitization
+  // Verify KV sanitization and server-generated history id
   const saved = JSON.parse(mockKV.data['dish_state']);
   assert.strictEqual(saved._authUser, undefined, 'Auth field leaked to KV');
   assert.strictEqual(saved._authToken, undefined, 'Auth token leaked to KV');
+  assert.ok(Array.isArray(saved.history) && saved.history.length === 1, 'Worker wash history missing');
+  assert.strictEqual(typeof saved.history[0].id, 'number', 'Worker history id must be server-generated');
+  assert.notStrictEqual(saved.history[0].id, 100, 'Worker trusted client history id');
+  assert.strictEqual(saved.history[0].memberId, 'serezha', 'Worker wash member mismatch');
+  assert.strictEqual(saved.history[0].note, 'Clean!', 'Worker wash note mismatch');
 
   console.log('✅ ALL FRONTEND AND WORKER LOGIC ASSERTIONS PASSED!');
-})();
+})().catch(err => {
+  console.error('❌ Frontend/Worker test failed:', err);
+  process.exit(1);
+});

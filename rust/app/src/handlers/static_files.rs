@@ -64,8 +64,7 @@ pub async fn static_file_handler(State(app): State<AppStateContainer>, req: Requ
                     .status(StatusCode::OK)
                     .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
                     .header(header::CACHE_CONTROL, "no-store, no-cache, must-revalidate")
-                    .header(header::CONTENT_LENGTH, content.len())
-                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+                    .header(header::CONTENT_LENGTH, content.len());
 
                 if method == Method::HEAD {
                     return builder.body(Body::empty()).unwrap();
@@ -188,7 +187,6 @@ pub async fn static_file_handler(State(app): State<AppStateContainer>, req: Requ
                     .status(StatusCode::NOT_MODIFIED)
                     .header(header::ETAG, etag)
                     .header(header::CACHE_CONTROL, cache_control)
-                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                     .body(Body::empty())
                     .unwrap();
             }
@@ -207,8 +205,7 @@ pub async fn static_file_handler(State(app): State<AppStateContainer>, req: Requ
         .header(header::CONTENT_TYPE, mime_type)
         .header(header::ETAG, etag)
         .header(header::CACHE_CONTROL, cache_control)
-        .header(header::CONTENT_LENGTH, content.len())
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+        .header(header::CONTENT_LENGTH, content.len());
 
     if method == Method::HEAD {
         builder.body(Body::empty()).unwrap()

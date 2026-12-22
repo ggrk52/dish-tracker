@@ -50,11 +50,7 @@ let currentAttachedPhoto = null;
 
 // ========================================================
 // AUTH & FAMILY ACCOUNTS SYSTEM
-// Логины и пароли:
-// Серёжа: 5252 (Администратор 👑)
-// Мама:    1111 (Дежурный)
-// Папа:    2222 (Дежурный)
-// Вася:    3333 (Дежурный)
+// Семейные аккаунты управляются сервером; вход через форму логина.
 // ========================================================
 const AUTH_SESSION_KEY = 'dish_auth_session_v2';
 
@@ -157,9 +153,12 @@ async function loginUser(username, password) {
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.success) {
       setAuthSession({ user: data.user, token: data.token });
+      lastServerETag = null;
       closeAllModals();
       if (window.soundFx) soundFx.playVictory();
       showToast(`Добро пожаловать, ${data.user.name}! 👋`, data.user.avatar);
+      await fetchStateOnce(true);
+      startServerPolling();
       return { success: true };
     } else {
       return { success: false, error: data.error || 'Неверный пароль' };
@@ -172,6 +171,7 @@ async function loginUser(username, password) {
 
 function logoutUser() {
   setAuthSession(null);
+  lastServerETag = null;
   closeAllModals();
   if (window.soundFx) soundFx.playClick();
   showToast('Вы вышли из аккаунта', '🔒');
@@ -328,22 +328,26 @@ function saveSettings() {
   }
 }
 
-function saveState(skipCloudPush = false, actionType = null, memberId = null) {
+function persistLocalState(stateObj) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stateObj));
   } catch (e) {
     console.warn('Failed to save full state to localStorage, attempting lean fallback without older photos:', e);
     try {
       // Keep full history records, but retain heavy base64 photos only for the 15 most recent entries in localStorage
       const leanState = {
-        ...state,
-        history: (state.history || []).map((h, idx) => (idx < 15 ? h : { ...h, photo: null }))
+        ...stateObj,
+        history: (stateObj.history || []).map((h, idx) => (idx < 15 ? h : { ...h, photo: null }))
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(leanState));
     } catch (e2) {
       console.error('Failed to save even lean state to localStorage:', e2);
     }
   }
+}
+
+function saveState(skipCloudPush = false, actionType = null, memberId = null) {
+  persistLocalState(state);
 
   if (!skipCloudPush) {
     pushStateToCloud(actionType, memberId);
@@ -1008,9 +1012,11 @@ function applyServerState(serverState) {
   const lWash = state.activeWash ? `${state.activeWash.memberId}-${state.activeWash.startedAt}` : 'none';
   const sPing = serverState.activePing ? `${serverState.activePing.from}-${serverState.activePing.to}-${serverState.activePing.timestamp}` : 'none';
   const lPing = state.activePing ? `${state.activePing.from}-${state.activePing.to}-${state.activePing.timestamp}` : 'none';
+  const sHist = (serverState.history || []).slice(0, 2).map(h => `${h.id}:${h.isSkip ? 's' : 'w'}`).join(',');
+  const lHist = (state.history || []).slice(0, 2).map(h => `${h.id}:${h.isSkip ? 's' : 'w'}`).join(',');
   
-  const sHash = `${serverState.currentQueueIndex}-${serverState.dutyStartedAt}-${(serverState.history || []).length}-${(serverState.debts || []).length}-${sTakeover}-${sBase}-${sWash}-${sPing}`;
-  const lHash = `${state.currentQueueIndex}-${state.dutyStartedAt}-${(state.history || []).length}-${(state.debts || []).length}-${lTakeover}-${lBase}-${lWash}-${lPing}`;
+  const sHash = `${serverState.currentQueueIndex}-${serverState.dutyStartedAt}-${(serverState.history || []).length}-${(serverState.debts || []).length}-${sTakeover}-${sBase}-${sWash}-${sPing}-${sHist}`;
+  const lHash = `${state.currentQueueIndex}-${state.dutyStartedAt}-${(state.history || []).length}-${(state.debts || []).length}-${lTakeover}-${lBase}-${lWash}-${lPing}-${lHist}`;
 
   // Process incoming gentle reminder ping
   if (serverState.activePing && serverState.activePing.timestamp > lastProcessedPingTs) {
@@ -1048,7 +1054,11 @@ function applyServerState(serverState) {
       activeWash: serverState.activeWash || null,
       activePing: serverState.activePing || null
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      persistLocalState(state);
+    } catch (e) {
+      console.warn('Failed to persist server state locally:', e);
+    }
     renderAll();
 
     const newWasher = getCurrentDutyMember() ? getCurrentDutyMember().name : null;
@@ -1067,9 +1077,14 @@ async function fetchStateOnce(force = false) {
 
   isFetchingState = true;
   try {
+    const session = getAuthSession();
     const headers = {};
     if (lastServerETag && !force) {
       headers['If-None-Match'] = lastServerETag;
+    }
+    if (session && session.user && session.user.username && session.token) {
+      headers['X-Auth-User'] = encodeURIComponent(session.user.username);
+      headers['X-Auth-Token'] = encodeURIComponent(session.token);
     }
 
     const apiUrl = getCloudApiUrl('/api/state');
@@ -1091,6 +1106,15 @@ async function fetchStateOnce(force = false) {
     if (res.status === 304) {
       // 304 Not Modified: 0 body bytes transferred! In-memory check passed in <1ms.
       updateConnectionUI(true);
+      return;
+    }
+
+    if (res.status === 401) {
+      if (session && session.user && session.token) {
+        setAuthSession(null);
+        openLoginModal('admin');
+      }
+      updateConnectionUI(false);
       return;
     }
 
@@ -1216,6 +1240,7 @@ async function pushStateToCloud(actionType = null) {
         lastServerETag = data.etag;
       }
       updateConnectionUI(true);
+      await fetchStateOnce(true);
     } else if (res.status === 401) {
       console.warn('Authentication token expired or rejected by server.');
       setAuthSession(null);
@@ -1223,12 +1248,70 @@ async function pushStateToCloud(actionType = null) {
     } else if (res.status === 403) {
       const errData = await res.json().catch(() => ({}));
       showToast(errData.error || 'Действие отклонено сервером', '🔒');
-      fetchStateOnce(true);
+      await fetchStateOnce(true);
+    } else {
+      const errData = await res.json().catch(() => ({}));
+      showToast(errData.error || 'Не удалось сохранить изменения', '⚠️');
+      await fetchStateOnce(true);
     }
   } catch (e) {
     console.warn('Failed to push state to server:', e);
     const label = document.getElementById('cloud-status-label');
     if (label) label.textContent = 'Ошибка отправки 🔴';
+  }
+}
+
+async function updateState(actionPayload) {
+  const session = getAuthSession();
+  if (!session || !session.user || !session.token) {
+    openLoginModal('admin');
+    return null;
+  }
+
+  try {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Auth-User': encodeURIComponent(session.user.username),
+      'X-Auth-Token': encodeURIComponent(session.token)
+    };
+    const res = await fetch(getCloudApiUrl('/api/state'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...actionPayload,
+        _authUser: session.user.username,
+        _authToken: session.token
+      })
+    });
+
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      const etag = (data && data.etag) || res.headers.get('ETag');
+      if (etag) lastServerETag = etag;
+      await fetchStateOnce(true);
+      return data;
+    }
+
+    if (res.status === 401) {
+      setAuthSession(null);
+      openLoginModal('admin');
+      return null;
+    }
+
+    if (res.status === 403) {
+      const errData = await res.json().catch(() => ({}));
+      showToast(errData.error || 'Действие отклонено сервером', '🔒');
+      return null;
+    }
+
+    const errData = await res.json().catch(() => ({}));
+    showToast(errData.error || 'Не удалось выполнить действие', '⚠️');
+    await fetchStateOnce(true);
+    return null;
+  } catch (e) {
+    console.warn('Failed to update state:', e);
+    showToast('Не удалось выполнить действие', '⚠️');
+    return null;
   }
 }
 
@@ -1252,8 +1335,10 @@ function handleThrottledResume() {
   fetchStateOnce();
 }
 
-window.addEventListener('pageshow', handleThrottledResume);
-window.addEventListener('focus', handleThrottledResume);
+if (typeof window.addEventListener === 'function') {
+  window.addEventListener('pageshow', handleThrottledResume);
+  window.addEventListener('focus', handleThrottledResume);
+}
 
 // ========================================================
 // CORE TURN & WASH LOGIC
@@ -1384,7 +1469,7 @@ function handleWashDone(note = '', photo = null) {
     isDebtWorkoff: dutyInfo.isDebtWorkoff,
     paidDebtTo: dutyInfo.isDebtWorkoff ? dutyInfo.scheduledMember.id : null,
     isCovering: dutyInfo.isCovering,
-    photo: (typeof photo === 'string' && photo.startsWith('data:image/')) ? photo : null,
+    photo: isSafePhotoDataUrl(photo) ? photo : null,
     reactions: { love: 0, clap: 0, star: 0 }
   };
   state.history.unshift(historyItem);
@@ -2051,9 +2136,9 @@ function renderActivityGlance() {
     div.className = 'glance-item';
     div.innerHTML = `
       <div style="display:flex; align-items:center; gap:8px;">
-        <span>${member.avatar}</span>
-        <span style="font-weight:700;">${member.name}</span>
-        ${item.photo ? `<button type="button" class="glance-photo-badge" title="Посмотреть фото чистоты" aria-label="Посмотреть фото чистоты">📸</button>` : ''}
+        <span>${escapeHtml(member.avatar)}</span>
+        <span style="font-weight:700;">${escapeHtml(member.name)}</span>
+        ${isSafePhotoDataUrl(item.photo) ? `<button type="button" class="glance-photo-badge" title="Посмотреть фото чистоты" aria-label="Посмотреть фото чистоты">📸</button>` : ''}
         ${item.note ? `<span style="font-size:0.75rem; color:var(--text-muted);">(${escapeHtml(item.note)})</span>` : ''}
       </div>
       <span style="font-size:0.75rem; color:var(--text-muted);">${dateStr}</span>
@@ -2105,7 +2190,8 @@ function renderHistory() {
     let chipsHtml = `<button class="filter-chip ${currentHistoryFilter === 'all' ? 'active' : ''}" data-filter="all">Все (${totalCount})</button>`;
     for (const [id, m] of Object.entries(state.members)) {
       const active = currentHistoryFilter === id ? 'active' : '';
-      chipsHtml += `<button class="filter-chip ${active}" data-filter="${id}">${m.avatar || '👤'} ${m.name}</button>`;
+      const safeFilterId = escapeHtml(String(id));
+      chipsHtml += `<button class="filter-chip ${active}" data-filter="${safeFilterId}">${escapeHtml(m.avatar || '👤')} ${escapeHtml(m.name)}</button>`;
     }
     filterBar.innerHTML = chipsHtml;
     filterBar.querySelectorAll('.filter-chip').forEach(chip => {
@@ -2200,14 +2286,17 @@ function renderHistory() {
 
       const card = document.createElement('div');
       card.className = 'timeline-card';
-      card.style.borderLeft = `4px solid ${member.color}`;
+      card.style.borderLeft = `4px solid ${escapeHtml(member.color || '#94a3b8')}`;
+
+      const safeId = escapeHtml(String(item.id));
+      const safePhoto = isSafePhotoDataUrl(item.photo) ? escapeHtml(item.photo) : null;
 
       card.innerHTML = `
         <div class="timeline-card-top">
           <div class="card-person-info">
-            <div class="history-avatar-sm">${member.avatar}</div>
+            <div class="history-avatar-sm">${escapeHtml(member.avatar)}</div>
             <div class="history-name-block">
-              <span class="history-name">${member.name}</span>
+              <span class="history-name">${escapeHtml(member.name)}</span>
               <span class="history-time-meta">${timeStr}</span>
             </div>
           </div>
@@ -2216,11 +2305,11 @@ function renderHistory() {
 
         ${item.note ? `<div class="timeline-card-note">💬 ${escapeHtml(item.note)}</div>` : ''}
 
-        ${item.photo ? `
-          <div class="timeline-photo-box" data-id="${item.id}" role="button" tabindex="0" title="Нажмите, чтобы открыть фото">
+        ${safePhoto ? `
+          <div class="timeline-photo-box" data-id="${safeId}" role="button" tabindex="0" title="Нажмите, чтобы открыть фото">
             <span class="timeline-photo-badge">📸 Фото чистоты</span>
             <div class="timeline-photo-thumb-wrap">
-              <img src="${item.photo}" alt="Фото чистой раковины от ${escapeHtml(member.name)}" class="timeline-photo-thumb" loading="lazy">
+              <img src="${safePhoto}" alt="Фото чистой раковины от ${escapeHtml(member.name)}" class="timeline-photo-thumb" loading="lazy">
               <div class="timeline-photo-overlay">
                 <span class="timeline-photo-zoom-icon">🔍 Открыть</span>
               </div>
@@ -2229,13 +2318,13 @@ function renderHistory() {
         ` : ''}
 
         <div class="history-reactions-row">
-          <button class="reaction-btn" data-id="${item.id}" data-type="love" title="Сказать спасибо">
+          <button class="reaction-btn" data-id="${safeId}" data-type="love" title="Сказать спасибо">
             <span>❤️</span> <span>${reactions.love || 0}</span>
           </button>
-          <button class="reaction-btn" data-id="${item.id}" data-type="clap" title="Похвалить">
+          <button class="reaction-btn" data-id="${safeId}" data-type="clap" title="Похвалить">
             <span>👏</span> <span>${reactions.clap || 0}</span>
           </button>
-          <button class="reaction-btn" data-id="${item.id}" data-type="star" title="Суперчисто">
+          <button class="reaction-btn" data-id="${safeId}" data-type="star" title="Суперчисто">
             <span>🌟</span> <span>${reactions.star || 0}</span>
           </button>
         </div>
@@ -2708,7 +2797,13 @@ function getMemberAccusative(memberOrName) {
 
 function escapeHtml(text) {
   const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-  return text.replace(/[&<>"']/g, m => map[m]);
+  return String(text == null ? '' : text).replace(/[&<>"']/g, m => map[m]);
+}
+
+function isSafePhotoDataUrl(value) {
+  return typeof value === 'string' &&
+    value.length <= 4 * 1024 * 1024 &&
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 }
 
 // ========================================================
@@ -3097,7 +3192,7 @@ function compressImage(file, maxWidth = 800, maxHeight = 800, quality = 0.7) {
 
 function openPhotoViewer(item) {
   const modal = document.getElementById('modal-photo-viewer');
-  if (!modal || !item || !item.photo) return;
+  if (!modal || !item || !isSafePhotoDataUrl(item.photo)) return;
 
   const member = (state.members && state.members[item.memberId]) || { name: 'Дежурный', avatar: '👤', color: 'var(--accent)' };
   const d = new Date(item.timestamp);

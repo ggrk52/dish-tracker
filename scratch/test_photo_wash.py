@@ -7,6 +7,8 @@ Verifies:
 3. Preserving photo data URL in state.history
 4. ETag caching and 304 handling with photo payloads
 5. Safe teardown and state restoration
+
+Each backend runs in an isolated temporary workspace, so repo data.json is never touched.
 """
 
 import os
@@ -14,18 +16,30 @@ import sys
 import json
 import time
 import base64
+import shutil
 import socket
+import tempfile
+import urllib.parse
 import urllib.request
 import urllib.error
 import subprocess
 
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-DATA_FILE = os.path.join(REPO_DIR, "data.json")
 
 def find_free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(('', 0))
         return s.getsockname()[1]
+
+def find_rust_bin():
+    env_bin = os.environ.get("DISH_RUST_BIN")
+    if env_bin and os.path.exists(env_bin):
+        return env_bin
+    for sub in ("release", "debug"):
+        p = os.path.join(REPO_DIR, "rust", "app", "target", sub, "dish-tracker-server")
+        if os.path.exists(p):
+            return p
+    return None
 
 def make_test_photo(size_kb=45):
     # Create a realistic base64 data URL payload of roughly size_kb kilobytes
@@ -34,33 +48,46 @@ def make_test_photo(size_kb=45):
     b64_str = base64.b64encode(raw_data).decode('ascii')
     return f"data:image/webp;base64,{b64_str}"
 
-def run_tests(server_cmd=None, server_name="server.py (Python)"):
-    if server_cmd is None:
-        server_cmd = [sys.executable, os.path.join(REPO_DIR, "server.py")]
+def run_tests(kind="python", server_name="server.py (Python)"):
     port = find_free_port()
     base_url = f"http://127.0.0.1:{port}"
     print(f"\n[TEST] Starting {server_name} on {base_url}...")
 
-    # Backup data.json if exists
-    data_backup = None
-    if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
-            data_backup = f.read()
+    safe_kind = kind if kind in ("python", "node") else "rust"
+    workdir = tempfile.mkdtemp(prefix=f"dish-photo-{safe_kind}-")
+    shutil.copytree(os.path.join(REPO_DIR, "public"), os.path.join(workdir, "public"))
+    if kind == "python":
+        shutil.copy(os.path.join(REPO_DIR, "server.py"), os.path.join(workdir, "server.py"))
+        server_cmd = [sys.executable, os.path.join(workdir, "server.py")]
+    elif kind == "node":
+        shutil.copy(os.path.join(REPO_DIR, "server.js"), os.path.join(workdir, "server.js"))
+        server_cmd = ["node", os.path.join(workdir, "server.js")]
+    else:
+        server_cmd = [kind]
 
     env = os.environ.copy()
     env["PORT"] = str(port)
+    if kind not in ("python", "node"):
+        # Rust backend reads REPO_DIR (data.json / public live there).
+        env["REPO_DIR"] = workdir
 
     server_proc = subprocess.Popen(
         server_cmd,
+        cwd=workdir,
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE
     )
 
+    auth_headers = lambda user, token: {
+        "X-Auth-User": urllib.parse.quote(user),
+        "X-Auth-Token": urllib.parse.quote(token),
+    }
+
     try:
         # Wait for server to start
         connected = False
-        for _ in range(30):
+        for _ in range(40):
             try:
                 urllib.request.urlopen(f"{base_url}/api/version", timeout=1)
                 connected = True
@@ -86,8 +113,18 @@ def run_tests(server_cmd=None, server_name="server.py (Python)"):
             assert token, "Token missing in login response!"
             print(f"[TEST] Admin login passed. Token: {token[:12]}...")
 
-        # 2. Get current state
-        req = urllib.request.Request(f"{base_url}/api/state")
+        auth = auth_headers("serezha", token)
+
+        # 1b. Unauthenticated state GET must be rejected
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"{base_url}/api/state"))
+            raise AssertionError("Unauthenticated GET /api/state must be rejected!")
+        except urllib.error.HTTPError as e:
+            assert e.code == 401, f"Expected 401 for unauthenticated GET state, got {e.code}"
+            print("[TEST] Unauthenticated GET /api/state rejected with 401.")
+
+        # 2. Get current state (authenticated)
+        req = urllib.request.Request(f"{base_url}/api/state", headers=auth)
         with urllib.request.urlopen(req) as resp:
             assert resp.status == 200
             initial_state = json.loads(resp.read().decode("utf-8"))
@@ -125,8 +162,7 @@ def run_tests(server_cmd=None, server_name="server.py (Python)"):
             data=state_bytes,
             headers={
                 "Content-Type": "application/json",
-                "X-Auth-User": "serezha",
-                "X-Auth-Token": token
+                **auth
             }
         )
         with urllib.request.urlopen(req) as resp:
@@ -134,10 +170,11 @@ def run_tests(server_cmd=None, server_name="server.py (Python)"):
             res_json = json.loads(resp.read().decode("utf-8"))
             assert res_json.get("success") is True, "Response does not indicate success"
             new_etag = res_json.get("etag")
+            assert new_etag, "ETag missing in state update response"
             print(f"[TEST] State update succeeded! New ETag: {new_etag}")
 
         # 5. Fetch updated state and assert photo integrity
-        req = urllib.request.Request(f"{base_url}/api/state")
+        req = urllib.request.Request(f"{base_url}/api/state", headers=auth)
         with urllib.request.urlopen(req) as resp:
             assert resp.status == 200
             fetched_state = json.loads(resp.read().decode("utf-8"))
@@ -148,10 +185,10 @@ def run_tests(server_cmd=None, server_name="server.py (Python)"):
             assert latest_wash.get("note") == "Блестит до скрипа ✨ Тестовая раковина"
             print(f"[TEST] Photo verification PASSED! Exact match of {len(photo_data_url)} chars.")
 
-        # 6. Test ETag 304 Not Modified
+        # 6. Test ETag 304 Not Modified (authenticated)
         req = urllib.request.Request(
             f"{base_url}/api/state",
-            headers={"If-None-Match": new_etag}
+            headers={**auth, "If-None-Match": new_etag}
         )
         try:
             with urllib.request.urlopen(req) as resp:
@@ -167,8 +204,7 @@ def run_tests(server_cmd=None, server_name="server.py (Python)"):
             headers={
                 "Content-Type": "application/json",
                 "Content-Length": str(15 * 1024 * 1024),
-                "X-Auth-User": "serezha",
-                "X-Auth-Token": token
+                **auth
             }
         )
         try:
@@ -189,17 +225,10 @@ def run_tests(server_cmd=None, server_name="server.py (Python)"):
                 print("[SERVER STDERR]:\n", err.decode("utf-8", errors="replace"))
         except Exception:
             server_proc.kill()
-
-        # Restore data.json
-        if data_backup is not None:
-            with open(DATA_FILE, "w", encoding="utf-8") as f:
-                f.write(data_backup)
-            print("[TEST] Restored original data.json.")
+        shutil.rmtree(workdir, ignore_errors=True)
 
 if __name__ == "__main__":
-    rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "release", "dish-tracker-server")
-    if not os.path.exists(rust_bin):
-        rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "debug", "dish-tracker-server")
-    if os.path.exists(rust_bin):
-        run_tests([rust_bin], f"dish-tracker-server ({'Release' if 'release' in rust_bin else 'Debug'} Rust)")
-    run_tests([sys.executable, os.path.join(REPO_DIR, "server.py")], "server.py (Python)")
+    rust_bin = find_rust_bin()
+    if rust_bin:
+        run_tests(rust_bin, f"dish-tracker-server ({'Release' if 'release' in rust_bin else 'Debug'} Rust)")
+    run_tests("python", "server.py (Python)")

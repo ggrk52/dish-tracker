@@ -1,9 +1,9 @@
-const CACHE_NAME = 'dish-duty-v21';
+const CACHE_NAME = 'dish-duty-v22';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=10.1',
-  './app.js?v=10.1',
+  './style.css?v=10.2',
+  './app.js?v=10.2',
   './maintenance.html',
   './manifest.json',
   './icons/icon.svg',

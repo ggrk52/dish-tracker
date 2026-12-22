@@ -1,10 +1,12 @@
+use crate::state::now_ms;
 use axum::http::HeaderMap;
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
-pub const AUTH_SECRET: &str = "family_dish_secret_2026";
+const DEFAULT_AUTH_SECRET: &str = "family_dish_secret_2026";
+const DEFAULT_TOKEN_TTL_MS: u64 = 2_592_000_000; // 30 days
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Account {
@@ -15,13 +17,31 @@ pub struct Account {
     pub avatar: String,
 }
 
+fn env_or(key: &str, fallback: &str) -> String {
+    std::env::var(key)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+pub fn auth_secret() -> String {
+    env_or("DISH_AUTH_SECRET", DEFAULT_AUTH_SECRET)
+}
+
+pub fn token_ttl_ms() -> u64 {
+    std::env::var("DISH_TOKEN_TTL_MS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_TOKEN_TTL_MS)
+}
+
 pub fn get_accounts() -> HashMap<String, Account> {
     let mut map = HashMap::new();
     map.insert(
         "serezha".to_string(),
         Account {
             username: "serezha".to_string(),
-            password: "5252".to_string(),
+            password: env_or("DISH_SEREZHA_PASSWORD", "5252"),
             name: "Серёжа".to_string(),
             role: "admin".to_string(),
             avatar: "👦".to_string(),
@@ -31,7 +51,7 @@ pub fn get_accounts() -> HashMap<String, Account> {
         "mama".to_string(),
         Account {
             username: "mama".to_string(),
-            password: "1111".to_string(),
+            password: env_or("DISH_MAMA_PASSWORD", "1111"),
             name: "Мама".to_string(),
             role: "member".to_string(),
             avatar: "👩".to_string(),
@@ -41,7 +61,7 @@ pub fn get_accounts() -> HashMap<String, Account> {
         "papa".to_string(),
         Account {
             username: "papa".to_string(),
-            password: "2222".to_string(),
+            password: env_or("DISH_PAPA_PASSWORD", "2222"),
             name: "Папа".to_string(),
             role: "member".to_string(),
             avatar: "👨".to_string(),
@@ -51,7 +71,7 @@ pub fn get_accounts() -> HashMap<String, Account> {
         "vasya".to_string(),
         Account {
             username: "vasya".to_string(),
-            password: "3333".to_string(),
+            password: env_or("DISH_VASYA_PASSWORD", "3333"),
             name: "Вася".to_string(),
             role: "member".to_string(),
             avatar: "🧒".to_string(),
@@ -60,16 +80,54 @@ pub fn get_accounts() -> HashMap<String, Account> {
     map
 }
 
-pub fn generate_token(username: &str) -> String {
-    let accounts = get_accounts();
-    let acc = match accounts.get(username) {
-        Some(a) => a,
-        None => return String::new(),
-    };
-    let data = format!("{}:{}:{}", username, acc.password, AUTH_SECRET);
+fn sha256_hex(data: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data.as_bytes());
     hex::encode(hasher.finalize())
+}
+
+fn token_digest(username: &str, expires_at: u64, password: &str, secret: &str) -> String {
+    sha256_hex(&format!(
+        "{}:{}:{}:{}",
+        username, expires_at, password, secret
+    ))
+}
+
+/// Generates a v2 token: `<username>:<expiresAtMs>:<sha256hex>`
+/// where hex = sha256(`${username}:${expiresAtMs}:${password}:${secret}`).
+pub fn generate_token(username: &str) -> String {
+    let username = username.trim().to_lowercase();
+    let accounts = get_accounts();
+    let acc = match accounts.get(&username) {
+        Some(a) => a,
+        None => return String::new(),
+    };
+    let expires_at = now_ms().saturating_add(token_ttl_ms());
+    let digest = token_digest(&username, expires_at, &acc.password, &auth_secret());
+    format!("{}:{}:{}", username, expires_at, digest)
+}
+
+fn verify_token(username: &str, token: &str) -> Option<Account> {
+    let accounts = get_accounts();
+    let acc = accounts.get(username)?;
+
+    let parts: Vec<&str> = token.split(':').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    if parts[0] != username {
+        return None;
+    }
+    let expires_at: u64 = parts[1].parse().ok()?;
+    if expires_at <= now_ms() {
+        return None;
+    }
+    let expected = token_digest(username, expires_at, &acc.password, &auth_secret());
+    if parts[2] == expected {
+        Some(acc.clone())
+    } else {
+        None
+    }
 }
 
 fn decode_header_val(headers: &HeaderMap, key: &str) -> String {
@@ -88,8 +146,6 @@ pub fn verify_request_auth(
     headers: &HeaderMap,
     body_dict: Option<&serde_json::Value>,
 ) -> Option<Account> {
-    let accounts = get_accounts();
-
     let mut user = decode_header_val(headers, "x-auth-user");
     let mut token = decode_header_val(headers, "x-auth-token");
 
@@ -109,32 +165,12 @@ pub fn verify_request_auth(
     }
 
     let user_norm = user.trim().to_lowercase();
-    let acc = accounts.get(&user_norm)?;
-
-    let expected_token = generate_token(&user_norm);
-    if !token.is_empty() && token == expected_token {
-        return Some(acc.clone());
+    if user_norm.is_empty() || token.is_empty() {
+        return None;
     }
 
-    // Direct password fallback
-    let mut direct_pass = decode_header_val(headers, "x-auth-password");
-    if direct_pass.is_empty() {
-        if let Some(obj) = body_dict.and_then(|b| b.as_object()) {
-            if let Some(p) = obj.get("_authPass") {
-                if let Some(s) = p.as_str() {
-                    direct_pass = s.to_string();
-                } else if let Some(n) = p.as_i64() {
-                    direct_pass = n.to_string();
-                }
-            }
-        }
-    }
-
-    if !direct_pass.is_empty() && direct_pass.trim() == acc.password {
-        return Some(acc.clone());
-    }
-
-    None
+    // Password auth (X-Auth-Password / _authPass) is intentionally unsupported.
+    verify_token(&user_norm, token.trim())
 }
 
 #[cfg(test)]
@@ -143,16 +179,39 @@ mod tests {
     use axum::http::HeaderValue;
 
     #[test]
-    fn test_token_generation() {
+    fn test_token_generation_v2_format() {
         let token = generate_token("serezha");
-        assert!(!token.is_empty());
-        assert_eq!(token.len(), 64);
+        let parts: Vec<&str> = token.split(':').collect();
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], "serezha");
+        let expires: u64 = parts[1].parse().expect("expires numeric");
+        assert!(expires > now_ms());
+        assert_eq!(parts[2].len(), 64);
 
-        // Verify known hash for serezha:5252:family_dish_secret_2026
-        let mut hasher = Sha256::new();
-        hasher.update(b"serezha:5252:family_dish_secret_2026");
-        let expected = hex::encode(hasher.finalize());
-        assert_eq!(token, expected);
+        let accounts = get_accounts();
+        let password = &accounts.get("serezha").unwrap().password;
+        let expected = sha256_hex(&format!(
+            "serezha:{}:{}:{}",
+            expires,
+            password,
+            auth_secret()
+        ));
+        assert_eq!(parts[2], expected);
+    }
+
+    #[test]
+    fn test_old_deterministic_token_rejected() {
+        let accounts = get_accounts();
+        let password = &accounts.get("mama").unwrap().password;
+        let old_token = sha256_hex(&format!(
+            "mama:{}:{}",
+            password,
+            auth_secret()
+        ));
+        let mut headers = HeaderMap::new();
+        headers.insert("x-auth-user", HeaderValue::from_static("mama"));
+        headers.insert("x-auth-token", HeaderValue::from_str(&old_token).unwrap());
+        assert!(verify_request_auth(&headers, None).is_none());
     }
 
     #[test]
@@ -175,20 +234,53 @@ mod tests {
         headers.insert("x-auth-user", HeaderValue::from_static("mama"));
         headers.insert("x-auth-token", HeaderValue::from_static("invalidtoken"));
 
-        let acc = verify_request_auth(&headers, None);
-        assert!(acc.is_none());
+        assert!(verify_request_auth(&headers, None).is_none());
     }
 
     #[test]
-    fn test_verify_auth_body_fallback() {
+    fn test_expired_token_rejected() {
+        let accounts = get_accounts();
+        let password = &accounts.get("mama").unwrap().password;
+        let expires = now_ms().saturating_sub(1000);
+        let digest = token_digest("mama", expires, password, &auth_secret());
+        let token = format!("mama:{}:{}", expires, digest);
+
+        let mut headers = HeaderMap::new();
+        headers.insert("x-auth-user", HeaderValue::from_static("mama"));
+        headers.insert("x-auth-token", HeaderValue::from_str(&token).unwrap());
+        assert!(verify_request_auth(&headers, None).is_none());
+    }
+
+    #[test]
+    fn test_verify_auth_body_token_fallback() {
         let headers = HeaderMap::new();
         let body = serde_json::json!({
             "_authUser": "papa",
-            "_authPass": "2222"
+            "_authToken": generate_token("papa")
         });
 
         let acc = verify_request_auth(&headers, Some(&body));
         assert!(acc.is_some());
         assert_eq!(acc.unwrap().username, "papa");
+    }
+
+    #[test]
+    fn test_password_fallback_rejected() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-auth-user", HeaderValue::from_static("mama"));
+        headers.insert("x-auth-password", HeaderValue::from_static("1111"));
+        assert!(verify_request_auth(&headers, None).is_none());
+
+        let body = serde_json::json!({
+            "_authUser": "papa",
+            "_authPass": "2222"
+        });
+        assert!(verify_request_auth(&HeaderMap::new(), Some(&body)).is_none());
+
+        let body_num = serde_json::json!({
+            "_authUser": "papa",
+            "_authPass": 2222
+        });
+        assert!(verify_request_auth(&HeaderMap::new(), Some(&body_num)).is_none());
     }
 }

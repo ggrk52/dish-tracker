@@ -16,7 +16,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scratch"))
-from test_server_security import find_free_port, request  # noqa: E402
+from test_server_security import find_free_port, request, auth_headers  # noqa: E402
 
 MEMBERS = {
     "mama": {"id": "mama", "name": "Мама", "role": "Мама", "avatar": "👩", "color": "#ec4899", "title": "Хранительница очага"},
@@ -46,6 +46,8 @@ def initial_state():
         }],
         "debts": [],
         "pendingTakeover": None,
+        "activeWash": None,
+        "activePing": None,
     }
 
 
@@ -87,14 +89,15 @@ def run_suite(name, cmd, kind):
             assert status == 200, f"{name}: POST {payload.get('_action')} -> {status}: {body.decode()}"
             return json.loads(body.decode())
 
-        def get_state():
-            status, _, body = request(f"{base_url}/api/state")
-            assert status == 200
-            return json.loads(body.decode())
-
         status, _, body = request(f"{base_url}/api/login", method="POST", data={"username": "serezha", "password": "5252"})
         assert status == 200
         token = json.loads(body.decode())["token"]
+        auth = auth_headers("serezha", token)
+
+        def get_state():
+            status, _, body = request(f"{base_url}/api/state", headers=auth)
+            assert status == 200, f"{name}: GET state -> {status}"
+            return json.loads(body.decode())
 
         state = get_state()
         assert state["queue"] == ["serezha", "mama", "vasya", "papa"]
@@ -139,13 +142,22 @@ def run_suite(name, cmd, kind):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def resolve_rust_bin():
+    env_bin = os.environ.get("DISH_RUST_BIN")
+    if env_bin and pathlib.Path(env_bin).exists():
+        return pathlib.Path(env_bin)
+    for rel in ("rust/app/target/release/dish-tracker-server", "rust/app/target/debug/dish-tracker-server"):
+        candidate = ROOT / rel
+        if candidate.exists():
+            return candidate
+    return None
+
+
 def main():
     run_suite("server.js (Node)", ["node", "server.js"], "node")
     run_suite("server.py (Python)", [sys.executable, "server.py"], "python")
-    rust_bin = ROOT / "rust/app/target/release/dish-tracker-server"
-    if not rust_bin.exists():
-        rust_bin = ROOT / "rust/app/target/debug/dish-tracker-server"
-    if rust_bin.exists():
+    rust_bin = resolve_rust_bin()
+    if rust_bin is not None:
         run_suite("dish-tracker-server (Rust)", [str(rust_bin)], "rust")
     else:
         print("[Rust] SKIP: binary not built (cargo unavailable)")

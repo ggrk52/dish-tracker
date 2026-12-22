@@ -4,6 +4,7 @@ mod state;
 
 use axum::{
     extract::{DefaultBodyLimit, Request},
+    http::StatusCode,
     middleware::{self, Next},
     response::Response,
     routing::{get, post},
@@ -13,27 +14,47 @@ use state::AppStateContainer;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use tower_http::compression::CompressionLayer;
-use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+const LOGIN_BODY_LIMIT: usize = 16384;
+
+fn json_error_response(status: StatusCode, message: &str, close: bool) -> Response {
+    let err = serde_json::json!({ "error": message });
+    let mut builder = Response::builder()
+        .status(status)
+        .header(
+            axum::http::header::CONTENT_TYPE,
+            "application/json; charset=utf-8",
+        );
+    if close {
+        builder = builder.header(axum::http::header::CONNECTION, "close");
+    }
+    builder
+        .body(axum::body::Body::from(
+            serde_json::to_vec(&err).unwrap_or_default(),
+        ))
+        .unwrap()
+}
+
 async fn content_length_limit_middleware(req: Request, next: Next) -> Response {
+    let is_login = req.uri().path() == "/api/login";
     if let Some(cl) = req.headers().get(axum::http::header::CONTENT_LENGTH) {
         if let Ok(cl_str) = cl.to_str() {
             if let Ok(len) = cl_str.trim().parse::<usize>() {
+                if is_login && len > LOGIN_BODY_LIMIT {
+                    return json_error_response(
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        "Слишком большой запрос",
+                        true,
+                    );
+                }
                 if len > 10 * 1024 * 1024 {
-                    let err = serde_json::json!({
-                        "error": format!("Payload too large ({} bytes > 10485760 bytes)", len)
-                    });
-                    return Response::builder()
-                        .status(axum::http::StatusCode::BAD_REQUEST)
-                        .header(
-                            axum::http::header::CONTENT_TYPE,
-                            "application/json; charset=utf-8",
-                        )
-                        .header(axum::http::header::CONNECTION, "close")
-                        .body(axum::body::Body::from(serde_json::to_vec(&err).unwrap()))
-                        .unwrap();
+                    let msg = format!(
+                        "Payload too large ({} bytes > 10485760 bytes)",
+                        len
+                    );
+                    return json_error_response(StatusCode::BAD_REQUEST, &msg, true);
                 }
             }
         }
@@ -102,8 +123,6 @@ async fn main() {
 
     let app_state = AppStateContainer::new(&repo_dir);
 
-    let cors = CorsLayer::permissive();
-
     let app = Router::new()
         .route("/api/login", post(handlers::login::login_handler))
         .route("/api/admin/undo", post(handlers::state::undo_handler))
@@ -117,19 +136,17 @@ async fn main() {
             "/api/version",
             get(handlers::state::get_version_handler).head(handlers::state::get_version_handler),
         )
-        .route("/api/events", get(handlers::events::events_handler))
         .fallback(handlers::static_files::static_file_handler)
         .layer(middleware::from_fn(content_length_limit_middleware))
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .layer(CompressionLayer::new())
-        .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(app_state);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     println!("\n======================================================");
     println!("🍽️   ЧИСТАЯ ТАРЕЛКА — Сервер на Rust (Axum + Tokio)");
-    println!("⚡  Ultra-Fast: In-Memory + ETag 304 + HTTP/1.1 + Gzip + SSE");
+    println!("⚡  Ultra-Fast: In-Memory + ETag 304 + HTTP/1.1 + Gzip");
     println!("======================================================");
     println!("📱  Порт: {}", port);
     println!("💾  Директория: {:?}", repo_dir);

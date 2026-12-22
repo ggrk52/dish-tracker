@@ -23,6 +23,9 @@ import socket
 import urllib.request
 import urllib.error
 import subprocess
+import shutil
+import tempfile
+import urllib.parse
 
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_FILE = os.path.join(REPO_DIR, "data.json")
@@ -54,7 +57,25 @@ def request(url, method="GET", data=None, headers=None):
     except urllib.error.HTTPError as e:
         return e.code, e.headers, e.read()
 
-def test_server(server_cmd, server_name):
+def auth_headers(user, token):
+    return {
+        "X-Auth-User": urllib.parse.quote(user),
+        "X-Auth-Token": urllib.parse.quote(token),
+    }
+
+
+def find_rust_bin():
+    env_bin = os.environ.get("DISH_RUST_BIN")
+    if env_bin and os.path.exists(env_bin):
+        return env_bin
+    for sub in ("release", "debug"):
+        p = os.path.join(REPO_DIR, "rust", "app", "target", sub, "dish-tracker-server")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def test_server(server_cmd, server_name, kind="python"):
     print(f"\n=======================================================")
     print(f"🔒 Testing Security Suite on [{server_name}]...")
     print(f"=======================================================")
@@ -62,17 +83,26 @@ def test_server(server_cmd, server_name):
     port = find_free_port()
     base_url = f"http://127.0.0.1:{port}"
 
-    # Backup data.json
-    data_backup = None
-    if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
-            data_backup = f.read()
+    # Run against an isolated temporary workspace so repo data.json is never touched.
+    workdir = tempfile.mkdtemp(prefix=f"dish-security-{kind}-")
+    shutil.copytree(os.path.join(REPO_DIR, "public"), os.path.join(workdir, "public"))
+    if kind == "python":
+        shutil.copy(os.path.join(REPO_DIR, "server.py"), os.path.join(workdir, "server.py"))
+        cmd = [sys.executable, os.path.join(workdir, "server.py")]
+    elif kind == "node":
+        shutil.copy(os.path.join(REPO_DIR, "server.js"), os.path.join(workdir, "server.js"))
+        cmd = ["node", os.path.join(workdir, "server.js")]
+    else:
+        cmd = list(server_cmd)
 
     env = os.environ.copy()
     env["PORT"] = str(port)
+    if kind == "rust":
+        env["REPO_DIR"] = workdir
 
     proc = subprocess.Popen(
-        server_cmd,
+        cmd,
+        cwd=workdir,
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE
@@ -162,7 +192,11 @@ def test_server(server_cmd, server_name):
         vasya_data = json.loads(b.decode())
         vasya_token = vasya_data["token"]
 
-        # 2.3 Unauthenticated POST /api/state
+        # 2.3 Unauthenticated GET / HEAD / POST /api/state
+        st, _, _ = request(f"{base_url}/api/state")
+        assert st == 401, f"Expected 401 for unauthenticated GET state, got {st}"
+        st, _, _ = request(f"{base_url}/api/state", method="HEAD")
+        assert st == 401, f"Expected 401 for unauthenticated HEAD state, got {st}"
         st, _, _ = request(f"{base_url}/api/state", method="POST", data={"_action": "reaction"})
         assert st == 401, f"Expected 401 for unauthenticated state update, got {st}"
         print(f"[{server_name}]   ✅ Authentication checks passed.")
@@ -172,15 +206,18 @@ def test_server(server_cmd, server_name):
         # -----------------------------------------------------------------
         print(f"[{server_name}] 3. Testing Privilege Escalation Prevention...")
 
-        # Get initial state
-        _, _, b = request(f"{base_url}/api/state")
-        state = json.loads(b.decode())
         user_tokens = {
             "serezha": admin_token,
             "mama": mama_token,
             "papa": papa_token,
             "vasya": vasya_token
         }
+        auth = {user: auth_headers(user, token) for user, token in user_tokens.items()}
+
+        # Get initial state (authenticated)
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200, f"Expected 200 for authenticated GET state, got {st}"
+        state = json.loads(b.decode())
         curr_duty_id = state["queue"][state["currentQueueIndex"]]
         other_user = "papa" if curr_duty_id != "papa" else "mama"
         other_token = user_tokens[other_user]
@@ -217,7 +254,7 @@ def test_server(server_cmd, server_name):
 
         # 3.3 Legitimate duty user performing wash
         initial_duty_stats = state["stats"].get(curr_duty_id, 0)
-        wash_id = int(time.time() * 1000)
+        wash_id = 1111111111111  # client-supplied id; must be ignored by server
         legit_wash = dict(state)
         legit_wash["_action"] = "wash"
         legit_wash["history"] = [{
@@ -236,11 +273,17 @@ def test_server(server_cmd, server_name):
         assert st == 200, f"Expected 200 for legitimate wash, got {st}: {b.decode()}"
 
         # Verify server calculated turn transition and stats increment
-        _, _, b = request(f"{base_url}/api/state")
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200
         updated_state = json.loads(b.decode())
         assert updated_state["stats"][curr_duty_id] == initial_duty_stats + 1, "Washer stats not incremented!"
-        assert updated_state["history"][0]["id"] == wash_id, "History top item mismatch!"
-        assert updated_state["history"][0]["note"] == "Clean sink test"
+        top_wash = updated_state["history"][0]
+        assert isinstance(top_wash["id"], int) and not isinstance(top_wash["id"], bool), \
+            f"History id must be server-generated integer, got {top_wash['id']!r}"
+        assert top_wash["id"] != wash_id, "Client-supplied history id must be ignored!"
+        assert isinstance(top_wash["timestamp"], (int, float)) and top_wash["timestamp"] > 0, \
+            f"Server timestamp missing/wrong: {top_wash['timestamp']!r}"
+        assert top_wash["note"] == "Clean sink test"
         next_duty_id = updated_state["queue"][updated_state["currentQueueIndex"]]
         assert next_duty_id != curr_duty_id, "Queue did not advance!"
         print(f"[{server_name}]   ✅ Duty wash correctly computed on server.")
@@ -261,7 +304,8 @@ def test_server(server_cmd, server_name):
         assert st == 200, f"Expected 200 for reaction, got {st}: {b.decode()}"
 
         # Verify reactions updated but stats & queue protected
-        _, _, b = request(f"{base_url}/api/state")
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200
         reacted_state = json.loads(b.decode())
         assert reacted_state["history"][0]["reactions"]["love"] == 5, "Reaction not applied!"
         assert reacted_state["stats"][other_user] != 999999, "SECURITY BUG: stats were overwritten via reaction!"
@@ -286,7 +330,8 @@ def test_server(server_cmd, server_name):
         )
         assert st == 200, f"Expected 200 when washer undos, got {st}"
 
-        _, _, b = request(f"{base_url}/api/state")
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200
         undone_state = json.loads(b.decode())
         assert undone_state["stats"][curr_duty_id] == initial_duty_stats, "Stats not restored on undo!"
         assert undone_state["queue"][undone_state["currentQueueIndex"]] == curr_duty_id, "Queue not restored on undo!"
@@ -301,13 +346,14 @@ def test_server(server_cmd, server_name):
             headers={"X-Auth-User": "serezha", "X-Auth-Token": admin_token}
         )
         assert st == 200
-        _, _, b = request(f"{base_url}/api/state")
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200
         reordered_state = json.loads(b.decode())
         assert reordered_state["queue"] == new_q, "Admin reorder failed!"
         print(f"[{server_name}]   ✅ Admin reorder passed.")
 
         # 3.8 HEAD request check on /api/state and /index.html
-        st, hdrs, _ = request(f"{base_url}/api/state", method="HEAD")
+        st, hdrs, _ = request(f"{base_url}/api/state", method="HEAD", headers=auth["serezha"])
         assert st == 200, f"Expected 200 for HEAD /api/state, got {st}"
         assert "ETag" in hdrs or "etag" in hdrs, "ETag missing in HEAD /api/state response"
         st, _, _ = request(f"{base_url}/index.html", method="HEAD")
@@ -318,7 +364,7 @@ def test_server(server_cmd, server_name):
         curr_duty_id = reordered_state["queue"][reordered_state["currentQueueIndex"]]
         robust_wash_payload = dict(reordered_state)
         robust_wash_payload["_action"] = "wash"
-        robust_wash_id = int(time.time() * 1000) + 10
+        robust_wash_id = 1111111111112  # client-supplied id; must be ignored by server
         robust_wash_payload["history"] = [{
             "id": robust_wash_id,
             "memberId": curr_duty_id,
@@ -333,9 +379,13 @@ def test_server(server_cmd, server_name):
             headers={"X-Auth-User": "serezha", "X-Auth-Token": admin_token}
         )
         assert st == 200, f"Expected 200 for wash with durationMs/note None, got {st}: {b.decode()}"
-        _, _, b = request(f"{base_url}/api/state")
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200
         robust_state = json.loads(b.decode())
         top_wash = robust_state["history"][0]
+        robust_id = top_wash["id"]
+        assert isinstance(robust_id, int) and robust_id != robust_wash_id, \
+            f"Client-supplied robust wash id must be ignored, got {robust_id!r}"
         assert top_wash["durationMs"] == 0, f"Expected durationMs 0, got {top_wash['durationMs']}"
         assert top_wash["note"] == "", f"Expected empty string note, got {repr(top_wash['note'])}"
         print(f"[{server_name}]   ✅ Robust wash field parsing (None durationMs / note) passed.")
@@ -344,7 +394,7 @@ def test_server(server_cmd, server_name):
         # Client A sends love: 1
         r_payload_a = dict(robust_state)
         r_payload_a["_action"] = "reaction"
-        r_payload_a["history"] = [{"id": robust_wash_id, "reactions": {"love": 1, "clap": 0, "star": 0}}]
+        r_payload_a["history"] = [{"id": robust_id, "reactions": {"love": 1, "clap": 0, "star": 0}}]
         st, _, _ = request(
             f"{base_url}/api/state",
             method="POST",
@@ -355,7 +405,7 @@ def test_server(server_cmd, server_name):
         # Client B sends star: 1 (unaware of client A's love)
         r_payload_b = dict(robust_state)
         r_payload_b["_action"] = "reaction"
-        r_payload_b["history"] = [{"id": robust_wash_id, "reactions": {"love": 0, "clap": 0, "star": 1}}]
+        r_payload_b["history"] = [{"id": robust_id, "reactions": {"love": 0, "clap": 0, "star": 1}}]
         st, _, _ = request(
             f"{base_url}/api/state",
             method="POST",
@@ -364,8 +414,12 @@ def test_server(server_cmd, server_name):
         )
         assert st == 200
         # Both love and star must be preserved
-        _, _, b = request(f"{base_url}/api/state")
-        final_reactions = json.loads(b.decode())["history"][0]["reactions"]
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200
+        final_history = json.loads(b.decode())["history"]
+        matched = next((h for h in final_history if h.get("id") == robust_id), None)
+        assert matched is not None, "Server-generated wash entry not found for reaction check"
+        final_reactions = matched["reactions"]
         assert final_reactions.get("love") == 1, f"Love reaction was overwritten! {final_reactions}"
         assert final_reactions.get("star") == 1, f"Star reaction was not applied! {final_reactions}"
         print(f"[{server_name}]   ✅ Monotonic reaction race condition protection passed.")
@@ -378,7 +432,8 @@ def test_server(server_cmd, server_name):
             headers={"X-Auth-User": "serezha", "X-Auth-Token": admin_token}
         )
         assert st == 200
-        _, _, b = request(f"{base_url}/api/state")
+        st, _, b = request(f"{base_url}/api/state", headers=auth["serezha"])
+        assert st == 200
         reset_st = json.loads(b.decode())
         assert reset_st["stats"] == {"mama": 0, "papa": 0, "serezha": 0, "vasya": 0}
         assert len(reset_st["history"]) == 0
@@ -393,17 +448,13 @@ def test_server(server_cmd, server_name):
         except Exception:
             proc.kill()
 
-        if data_backup is not None:
-            with open(DATA_FILE, "w", encoding="utf-8") as f:
-                f.write(data_backup)
+        shutil.rmtree(workdir, ignore_errors=True)
 
 if __name__ == "__main__":
-    rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "release", "dish-tracker-server")
-    if not os.path.exists(rust_bin):
-        rust_bin = os.path.join(REPO_DIR, "rust", "app", "target", "debug", "dish-tracker-server")
-    if os.path.exists(rust_bin):
-        test_server([rust_bin], f"dish-tracker-server ({'Release' if 'release' in rust_bin else 'Debug'} Rust)")
+    rust_bin = find_rust_bin()
+    if rust_bin:
+        test_server([rust_bin], f"dish-tracker-server ({'Release' if 'release' in rust_bin else 'Debug'} Rust)", "rust")
     # Test Python server
-    test_server([sys.executable, os.path.join(REPO_DIR, "server.py")], "server.py (Python)")
+    test_server([], "server.py (Python)", "python")
     # Test Node server
-    test_server(["node", os.path.join(REPO_DIR, "server.js")], "server.js (Node)")
+    test_server([], "server.js (Node)", "node")
